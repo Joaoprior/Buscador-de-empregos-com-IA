@@ -1,4 +1,4 @@
-import type { ZodType } from 'zod';
+import type { ZodTypeAny, z } from 'zod';
 import { env } from '../../config/env';
 import { HttpError } from '../../utils/http';
 
@@ -42,7 +42,7 @@ async function callGemini(system: string, prompt: string, temperature: number): 
 }
 
 /** Chama o Gemini pedindo JSON, valida com Zod e tenta mais uma vez se vier inválido. */
-export async function generateJson<T>(opts: { system: string; prompt: string; schema: ZodType<T>; temperature?: number }): Promise<T> {
+export async function generateJson<S extends ZodTypeAny>(opts: { system: string; prompt: string; schema: S; temperature?: number }): Promise<z.output<S>> {
   if (!env.GEMINI_API_KEY) throw new HttpError(503, 'IA não configurada: defina GEMINI_API_KEY no .env');
   let lastError: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {

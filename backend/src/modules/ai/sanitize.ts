@@ -24,7 +24,11 @@ interface AnalysisLike {
  * - o que a IA marcou como atendido mas o candidato não tem vai para missingSkills;
  * - o nível textual é recalculado a partir do score (determinístico).
  */
-export function sanitizeAnalysis<T extends AnalysisLike>(result: T, candidateSkills: string[]): T {
+type Sanitized<T extends AnalysisLike> = Omit<T, 'matchScore' | 'matchLevel' | 'matchedSkills' | 'partialSkills' | 'missingSkills'> & {
+  matchScore: number; matchLevel: string; matchedSkills: string[]; partialSkills: string[]; missingSkills: string[];
+};
+
+export function sanitizeAnalysis<T extends AnalysisLike>(result: T, candidateSkills: string[]): Sanitized<T> {
   const owned = new Set(candidateSkills.map(normSkill));
   const matched: string[] = [];
   const demoted: string[] = [];
