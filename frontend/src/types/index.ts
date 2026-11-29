@@ -9,8 +9,9 @@ export interface Job {
   summary?: string; description?: string; matchScore: number | null; matchLevel: string | null; saved: boolean; isNew: boolean;
 }
 export interface Paged<T> { items: T[]; page: number; pageSize: number; total: number; totalPages: number }
-export interface ProviderReport { name: string; status: 'ok' | 'error' | 'skipped'; found: number; inserted: number; error?: string }
-export interface SearchReport { found: number; inserted: number; providers: ProviderReport[] }
+export interface ProviderReport { name: string; status: 'ok' | 'error' | 'skipped'; found: number; inserted: number; error?: string; warnings?: string[] }
+export interface SearchReport { found: number; inserted: number; duplicates?: number; providers: ProviderReport[] }
+export interface ProviderInfo { name: string; label: string; configured: boolean; requiresIdentifiers: boolean }
 
 export interface Analysis {
   matchScore: number; matchLevel: string; matchedSkills: string[]; partialSkills: string[]; missingSkills: string[];
@@ -71,7 +72,7 @@ export interface StudyPlan { id: number; title: string; analysesConsidered: numb
 
 export interface AutomationSettings {
   enabled: boolean; frequencyHours: number; keywords: string[]; roles: string[]; locations: string[]; workModes: WorkMode[];
-  sources: string[]; minMatch: number; maxAnalyze: number; notifyTelegram: boolean; notifyMinMatch: number;
+  sources: string[]; greenhouseTokens: string[]; leverSites: string[]; levels: Level[]; brazilOnly: boolean; minMatch: number; maxAnalyze: number; notifyTelegram: boolean; notifyMinMatch: number;
 }
 export interface AutomationRun { id: number; trigger: string; status: string; found: number; new: number; analyzed: number; notified: number; errors: string[]; startedAt: string; finishedAt: string | null }
 export interface AppNotification { id: number; type: string; title: string; body: string; jobId: number | null; telegramStatus: string; read: boolean; createdAt: string }

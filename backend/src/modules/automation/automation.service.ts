@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { exec, query } from '../../config/db';
-import { PROVIDER_NAMES } from '../../providers';
+import { DEFAULT_SOURCES, PROVIDER_NAMES } from '../../providers';
+import { isValidSlug, normalizeSlug } from '../../providers/slugs';
 import { HttpError, msg } from '../../utils/http';
 import { analyzeJob } from '../ai/analysis.service';
 import { getJobRow, searchAndStore } from '../jobs/jobs.service';
@@ -8,12 +9,19 @@ import { createNotification, jobAlertBody } from '../notifications/notifications
 import { getProfile } from '../profile/profile.service';
 
 const strs = z.array(z.string().trim().min(1).max(100)).max(30).default([]);
+// Identificadores de empresas: aceita o slug ou a URL da página de carreiras e guarda só o slug (sem repetidos).
+const slugs = z.array(z.string().trim().transform(normalizeSlug).pipe(z.string().refine(isValidSlug, 'identificador inválido: use letras, números, hífen, ponto ou underline')))
+  .max(30).default([]).transform((a) => [...new Set(a.map((x) => x.toLowerCase()))]);
 export const settingsSchema = z.object({
   enabled: z.boolean().default(false),
   frequencyHours: z.number().int().min(1).max(168).default(24),
   keywords: strs, roles: strs, locations: strs,
   workModes: z.array(z.enum(['remote', 'hybrid', 'onsite'])).default([]),
-  sources: z.array(z.enum(PROVIDER_NAMES)).default([...PROVIDER_NAMES]),
+  sources: z.array(z.enum(PROVIDER_NAMES)).default([...DEFAULT_SOURCES]),
+  greenhouseTokens: slugs,
+  leverSites: slugs,
+  levels: z.array(z.enum(['estagio', 'junior', 'pleno', 'senior'])).default([]),
+  brazilOnly: z.boolean().default(false),
   minMatch: z.number().int().min(0).max(100).default(60),
   maxAnalyze: z.number().int().min(1).max(50).default(10),
   notifyTelegram: z.boolean().default(true),
@@ -26,21 +34,31 @@ export async function getSettings(userId: number): Promise<Settings> {
   if (!r) return settingsSchema.parse({});
   return {
     enabled: Boolean(r.enabled), frequencyHours: r.frequency_hours, keywords: r.keywords ?? [], roles: r.roles ?? [],
-    locations: r.locations ?? [], workModes: r.work_modes ?? [], sources: r.sources ?? [...PROVIDER_NAMES],
+    locations: r.locations ?? [], workModes: r.work_modes ?? [],
+    // descarta fontes que não existem mais (ex.: arbeitnow) caso ainda estejam salvas
+    sources: ((r.sources ?? DEFAULT_SOURCES) as string[]).filter((n) => PROVIDER_NAMES.includes(n)),
+    greenhouseTokens: r.greenhouse_tokens ?? [], leverSites: r.lever_sites ?? [], levels: r.levels ?? [], brazilOnly: Boolean(r.brazil_only),
     minMatch: r.min_match, maxAnalyze: r.max_analyze, notifyTelegram: Boolean(r.notify_telegram), notifyMinMatch: r.notify_min_match,
   };
 }
 
 export async function saveSettings(userId: number, s: Settings) {
   await exec(
-    `INSERT INTO automation_settings (user_id, enabled, frequency_hours, keywords, roles, locations, work_modes, sources, min_match, max_analyze, notify_telegram, notify_min_match)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+    `INSERT INTO automation_settings (user_id, enabled, frequency_hours, keywords, roles, locations, work_modes, sources, greenhouse_tokens, lever_sites, levels, brazil_only, min_match, max_analyze, notify_telegram, notify_min_match)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
      ON DUPLICATE KEY UPDATE enabled=VALUES(enabled), frequency_hours=VALUES(frequency_hours), keywords=VALUES(keywords), roles=VALUES(roles),
-       locations=VALUES(locations), work_modes=VALUES(work_modes), sources=VALUES(sources), min_match=VALUES(min_match),
+       locations=VALUES(locations), work_modes=VALUES(work_modes), sources=VALUES(sources),
+       greenhouse_tokens=VALUES(greenhouse_tokens), lever_sites=VALUES(lever_sites), levels=VALUES(levels), brazil_only=VALUES(brazil_only), min_match=VALUES(min_match),
        max_analyze=VALUES(max_analyze), notify_telegram=VALUES(notify_telegram), notify_min_match=VALUES(notify_min_match)`,
     [userId, s.enabled, s.frequencyHours, JSON.stringify(s.keywords), JSON.stringify(s.roles), JSON.stringify(s.locations),
-     JSON.stringify(s.workModes), JSON.stringify(s.sources), s.minMatch, s.maxAnalyze, s.notifyTelegram, s.notifyMinMatch]
+     JSON.stringify(s.workModes), JSON.stringify(s.sources),
+     JSON.stringify(s.greenhouseTokens), JSON.stringify(s.leverSites), JSON.stringify(s.levels), s.brazilOnly, s.minMatch, s.maxAnalyze, s.notifyTelegram, s.notifyMinMatch]
   );
+}
+
+/** Configuração de busca salva pelo usuário (identificadores de empresas, nível e Brasil) — usada em buscas manuais e automáticas. */
+export function searchConfig(s: Settings) {
+  return { greenhouseTokens: s.greenhouseTokens, leverSites: s.leverSites, levels: s.levels, brazilOnly: s.brazilOnly };
 }
 
 /** Pipeline: buscar -> normalizar/deduplicar -> filtrar -> analisar (IA) -> notificar -> registrar execução. */
@@ -58,13 +76,15 @@ export async function runForUser(userId: number, trigger: 'manual' | 'schedule')
     const profile = await getProfile(userId);
     const terms = [...new Set([...s.keywords, ...s.roles, ...profile.desiredRoles])].slice(0, 5);
     if (!terms.length) errors.push('Nenhuma palavra-chave/cargo configurado: defina em Automações ou no Perfil.');
+    if (!s.sources.length) errors.push('Nenhuma fonte de vagas ativada: marque ao menos uma em Automações.');
 
     const newIds: number[] = [];
     for (const term of terms) {
       try {
-        const rep = await searchAndStore({ q: term, location: s.locations[0], providers: s.sources });
+        const rep = await searchAndStore({ q: term, location: s.locations[0], providers: s.sources, ...searchConfig(s) });
         found += rep.found; inserted += rep.inserted; newIds.push(...rep.newJobIds);
         rep.providers.filter((p) => p.status === 'error').forEach((p) => errors.push(`${p.name}: ${p.error}`));
+        rep.providers.forEach((p) => (p.warnings ?? []).forEach((w) => errors.push(`${p.name}: ${w}`))); // falha parcial (ex.: uma empresa fora do ar)
       } catch (e) { errors.push(msg(e)); }
     }
 

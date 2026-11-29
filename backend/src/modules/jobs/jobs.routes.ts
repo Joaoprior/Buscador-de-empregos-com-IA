@@ -3,10 +3,11 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { exec, query } from '../../config/db';
 import { requireAuth } from '../../middleware/auth';
-import { PROVIDERS } from '../../providers';
+import { IDENTIFIER_PROVIDERS, PROVIDER_LABELS, PROVIDERS } from '../../providers';
 import { canonicalTech } from '../../providers/normalize';
 import { asyncHandler, HttpError, uid } from '../../utils/http';
 import { analyzeJob, answerFeedback, generateInterviewPrep, getAnalysis, getInterviewPrep } from '../ai/analysis.service';
+import { getSettings, searchConfig } from '../automation/automation.service';
 import { getJobRow, jobDto, searchAndStore } from './jobs.service';
 
 const router = Router();
@@ -25,7 +26,10 @@ const filters = z.object({
 });
 
 router.get('/providers', (_req, res) => {
-  res.json(PROVIDERS.map((p) => ({ name: p.name, configured: p.isConfigured() })));
+  res.json(PROVIDERS.map((p) => ({
+    name: p.name, label: PROVIDER_LABELS[p.name] ?? p.name, configured: p.isConfigured(),
+    requiresIdentifiers: (IDENTIFIER_PROVIDERS as readonly string[]).includes(p.name),
+  })));
 });
 
 router.get('/', asyncHandler(async (req, res) => {
@@ -60,8 +64,13 @@ router.get('/', asyncHandler(async (req, res) => {
 }));
 
 router.post('/search', heavy, asyncHandler(async (req, res) => {
-  const d = z.object({ q: z.string().trim().max(100).optional(), location: z.string().trim().max(100).optional(), providers: z.array(z.string()).optional() }).parse(req.body);
-  res.json(await searchAndStore(d));
+  const d = z.object({
+    q: z.string().trim().max(100).optional(), location: z.string().trim().max(100).optional(),
+    providers: z.array(z.string()).optional(), limit: z.number().int().min(1).max(100).optional(),
+  }).parse(req.body);
+  // Sem `providers` explícito, vale a seleção de fontes salva pelo usuário em Automações (mesma regra da busca automática).
+  const s = await getSettings(uid(req));
+  res.json(await searchAndStore({ ...d, providers: d.providers ?? s.sources, ...searchConfig(s) }));
 }));
 
 router.get('/:id(\\d+)', asyncHandler(async (req, res) => {

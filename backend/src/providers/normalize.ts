@@ -40,6 +40,14 @@ export function canonicalTech(name: string): string {
 
 const strip = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
+/** Greenhouse devolve o HTML da vaga "escapado" (&lt;p&gt;...); isto o transforma em HTML de verdade antes do stripHtml. */
+export function decodeHtmlEntities(text: string): string {
+  const once = (t: string) =>
+    t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+  const out = once(text);
+  return /&lt;\/?[a-z]/i.test(out) ? once(out) : out; // conteúdo codificado duas vezes
+}
+
 export function stripHtml(html: string): string {
   return html
     .replace(/<(br|\/p|\/li|\/h\d)\s*\/?>/gi, '\n')
@@ -50,7 +58,7 @@ export function stripHtml(html: string): string {
 
 export function detectLevel(title: string): JobLevel | null {
   const t = strip(title);
-  if (/\b(estagi|intern)/.test(t)) return 'estagio';
+  if (/\b(estagi|intern|trainee|aprendiz)/.test(t)) return 'estagio';
   if (/\b(junior|jr\.?|entry)\b/.test(t)) return 'junior';
   if (/\b(senior|sr\.?|lead|especialista|staff|principal)\b/.test(t)) return 'senior';
   if (/\b(pleno|mid|pl)\b/.test(t)) return 'pleno';

@@ -1,14 +1,15 @@
 import { exec, query } from '../../config/db';
+import { env } from '../../config/env';
 import { PROVIDERS } from '../../providers';
 import { dedupeHash } from '../../providers/normalize';
-import type { NormalizedJob } from '../../providers/types';
-import { msg } from '../../utils/http';
+import { dedupeJobs, runProviders, type SearchOptions } from '../../providers/search';
+import type { NormalizedJob, SearchResult } from '../../providers/types';
 
 const CACHE_TTL_MS = 30 * 60 * 1000; // evita martelar APIs públicas com limites de uso
-const cache = new Map<string, { at: number; jobs: NormalizedJob[] }>();
+const cache = new Map<string, { at: number; result: SearchResult }>();
 
-export interface ProviderReport { name: string; status: 'ok' | 'error' | 'skipped'; found: number; inserted: number; error?: string }
-export interface SearchReport { found: number; inserted: number; newJobIds: number[]; providers: ProviderReport[] }
+export interface ProviderReport { name: string; status: 'ok' | 'error' | 'skipped'; found: number; inserted: number; error?: string; warnings?: string[] }
+export interface SearchReport { found: number; inserted: number; duplicates: number; newJobIds: number[]; providers: ProviderReport[] }
 
 export async function storeJobs(jobs: NormalizedJob[]): Promise<{ inserted: number; newJobIds: number[] }> {
   const newJobIds: number[] = [];
@@ -27,35 +28,31 @@ export async function storeJobs(jobs: NormalizedJob[]): Promise<{ inserted: numb
   return { inserted: newJobIds.length, newJobIds };
 }
 
-export async function searchAndStore(p: { q?: string; location?: string; providers?: string[] }): Promise<SearchReport> {
-  const selected = PROVIDERS.filter((x) => !p.providers?.length || p.providers.includes(x.name));
-  const report: SearchReport = { found: 0, inserted: 0, newJobIds: [], providers: [] };
+export interface SearchInput extends Omit<SearchOptions, 'adzunaCountry'> { providers?: string[] }
 
-  const results = await Promise.allSettled(
-    selected.map(async (prov) => {
-      if (!prov.isConfigured()) return { prov, skipped: true as const, jobs: [] as NormalizedJob[] };
-      const key = `${prov.name}|${p.q ?? ''}|${p.location ?? ''}`;
-      const hit = cache.get(key);
-      if (hit && Date.now() - hit.at < CACHE_TTL_MS) return { prov, skipped: false as const, jobs: hit.jobs };
-      const jobs = await prov.search({ q: p.q, location: p.location });
-      cache.set(key, { at: Date.now(), jobs });
-      return { prov, skipped: false as const, jobs };
-    })
-  );
+/**
+ * Busca nas fontes selecionadas (uma falha não interrompe as outras), aplica filtros (nível, Brasil, limite),
+ * remove duplicadas entre fontes e grava as novas vagas.
+ */
+export async function searchAndStore(p: SearchInput): Promise<SearchReport> {
+  const selected = PROVIDERS.filter((x) => p.providers === undefined || p.providers.includes(x.name)); // lista vazia = nenhuma fonte ativada
+  const { providers: _ignored, ...opts } = p;
+  const outcomes = await runProviders(selected, { ...opts, adzunaCountry: env.ADZUNA_COUNTRY }, { cache, ttlMs: CACHE_TTL_MS });
 
-  for (const [i, r] of results.entries()) {
-    const name = selected[i].name;
-    if (r.status === 'rejected') {
-      report.providers.push({ name, status: 'error', found: 0, inserted: 0, error: msg(r.reason) });
-    } else if (r.value.skipped) {
-      report.providers.push({ name, status: 'skipped', found: 0, inserted: 0, error: 'sem credenciais configuradas' });
-    } else {
-      const stored = await storeJobs(r.value.jobs);
-      report.found += r.value.jobs.length;
-      report.inserted += stored.inserted;
-      report.newJobIds.push(...stored.newJobIds);
-      report.providers.push({ name, status: 'ok', found: r.value.jobs.length, inserted: stored.inserted });
+  const all = outcomes.flatMap((o) => o.jobs);
+  const unique = dedupeJobs(all);
+  const report: SearchReport = { found: 0, inserted: 0, duplicates: all.length - unique.length, newJobIds: [], providers: [] };
+
+  for (const o of outcomes) {
+    if (o.status !== 'ok') {
+      report.providers.push({ name: o.name, status: o.status, found: 0, inserted: 0, error: o.error });
+      continue;
     }
+    const stored = await storeJobs(unique.filter((j) => j.source === o.name));
+    report.found += o.jobs.length;
+    report.inserted += stored.inserted;
+    report.newJobIds.push(...stored.newJobIds);
+    report.providers.push({ name: o.name, status: 'ok', found: o.jobs.length, inserted: stored.inserted, ...(o.warnings.length ? { warnings: o.warnings } : {}) });
   }
   return report;
 }

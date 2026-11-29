@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "db:migrate": "tsx src/scripts/migrate.ts",
     "db:seed": "tsx src/scripts/seed.ts",
-    "test": "node --import tsx --test src/providers/normalize.test.ts src/modules/ai/sanitize.test.ts"
+    "test": "node --import tsx --test src/providers/normalize.test.ts src/providers/filters.test.ts src/providers/sources.test.ts src/providers/search.test.ts src/providers/settings.test.ts src/modules/ai/sanitize.test.ts"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

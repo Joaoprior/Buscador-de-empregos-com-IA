@@ -5,8 +5,8 @@ import { useToast } from '../components/toast';
 import { ErrorBox, Field, Skeleton, TagInput } from '../components/ui';
 import { useAsync } from '../hooks/useAsync';
 import { api } from '../lib/api';
-import type { AutomationRun, AutomationSettings, IntegrationStatus, WorkMode } from '../types';
-import { formatDateTime, MODE_LABEL } from '../utils/labels';
+import type { AutomationRun, AutomationSettings, IntegrationStatus, Level, ProviderInfo, WorkMode } from '../types';
+import { formatDateTime, LEVEL_LABEL, MODE_LABEL, normalizeSlug } from '../utils/labels';
 
 interface Runs { enabled: boolean; lastRunAt: string | null; nextRunAt: string | null; runs: AutomationRun[] }
 
@@ -15,7 +15,7 @@ export default function Automation() {
   const settings = useAsync(() => api.get<AutomationSettings>('/automation/settings'), []);
   const runs = useAsync(() => api.get<Runs>('/automation/runs'), []);
   const status = useAsync(() => api.get<IntegrationStatus>('/integrations/status'), []);
-  const providers = useAsync(() => api.get<{ name: string; configured: boolean }[]>('/jobs/providers'), []);
+  const providers = useAsync(() => api.get<ProviderInfo[]>('/jobs/providers'), []);
   const [f, setF] = useState<AutomationSettings | null>(null);
   const [chatId, setChatId] = useState('');
   const [running, setRunning] = useState(false);
@@ -56,7 +56,7 @@ export default function Automation() {
           <h2>Integrações</h2>
           <div className="row">
             <span className={`chip ${status.data?.gemini.configured ? 'ok' : 'bad'}`}>Gemini {status.data?.gemini.configured ? `(${status.data.gemini.model})` : 'não configurado'}</span>
-            {providers.data?.map((p) => <span key={p.name} className={`chip ${p.configured ? 'ok' : 'warn'}`}>{p.name}{p.configured ? '' : ' (sem chave)'}</span>)}
+            {providers.data?.map((p) => <span key={p.name} className={`chip ${p.configured ? 'ok' : 'warn'}`}>{p.label}{p.configured ? '' : ' (sem chave)'}</span>)}
             <span className={`chip ${status.data?.telegram.botConfigured ? 'ok' : 'warn'}`}>Bot Telegram {status.data?.telegram.botConfigured ? 'ok' : 'sem token'}</span>
           </div>
         </section>
@@ -72,8 +72,23 @@ export default function Automation() {
             <Field label="Limite de vagas analisadas por execução"><input type="number" min={1} max={50} value={f.maxAnalyze} onChange={(e) => set('maxAnalyze', Number(e.target.value))} /></Field>
             <div className="full"><span className="muted">Modalidades</span><div className="row">{(Object.keys(MODE_LABEL) as WorkMode[]).map((m) => (
               <label className="check" key={m}><input type="checkbox" checked={f.workModes.includes(m)} onChange={(e) => set('workModes', toggle(f.workModes, m, e.target.checked))} /> {MODE_LABEL[m]}</label>))}</div></div>
-            <div className="full"><span className="muted">Fontes de vagas</span><div className="row">{providers.data?.map((p) => (
-              <label className="check" key={p.name}><input type="checkbox" checked={f.sources.includes(p.name)} onChange={(e) => set('sources', toggle(f.sources, p.name, e.target.checked))} /> {p.name}</label>))}</div></div>
+            <div className="full"><span className="muted">Nível das vagas</span><div className="row">{(Object.keys(LEVEL_LABEL) as Level[]).map((l) => (
+              <label className="check" key={l}><input type="checkbox" checked={f.levels.includes(l)} onChange={(e) => set('levels', toggle(f.levels, l, e.target.checked))} /> {LEVEL_LABEL[l]}</label>))}
+              <label className="check"><input type="checkbox" checked={f.brazilOnly} onChange={(e) => set('brazilOnly', e.target.checked)} /> Somente vagas do Brasil</label></div>
+              <span className="muted">Sem nível marcado, todas as vagas são mantidas. Com “Júnior”/“Estágio”, vagas sênior, pleno, especialista, coordenação e gerência são descartadas.</span></div>
+            <div className="full"><span className="muted">Fontes de vagas</span>
+              <div className="row">{providers.data?.map((p) => (
+                <label className="check" key={p.name}><input type="checkbox" checked={f.sources.includes(p.name)} onChange={(e) => set('sources', toggle(f.sources, p.name, e.target.checked))} /> {p.label}</label>))}</div>
+              {f.sources.includes('greenhouse') && (
+                <Field label="Greenhouse — empresas (board tokens)">
+                  <TagInput value={f.greenhouseTokens} onChange={(v) => set('greenhouseTokens', [...new Set(v.map(normalizeSlug))])} placeholder="ex.: nubank (ou cole a URL boards.greenhouse.io/…)" />
+                </Field>)}
+              {f.sources.includes('lever') && (
+                <Field label="Lever — empresas (site slugs)">
+                  <TagInput value={f.leverSites} onChange={(v) => set('leverSites', [...new Set(v.map(normalizeSlug))])} placeholder="ex.: palantir (ou cole a URL jobs.lever.co/…)" />
+                </Field>)}
+              <span className="muted">Greenhouse e Lever consultam as páginas de carreira de empresas específicas e não exigem chave; informe o identificador que aparece na URL da página de vagas (boards.greenhouse.io/<strong>token</strong> · jobs.lever.co/<strong>slug</strong>).</span>
+            </div>
             <Field label="Compatibilidade mínima (%)"><input type="number" min={0} max={100} value={f.minMatch} onChange={(e) => set('minMatch', Number(e.target.value))} /></Field>
             <Field label="Alertar no Telegram a partir de (%)"><input type="number" min={0} max={100} value={f.notifyMinMatch} onChange={(e) => set('notifyMinMatch', Number(e.target.value))} /></Field>
             <label className="check"><input type="checkbox" checked={f.notifyTelegram} onChange={(e) => set('notifyTelegram', e.target.checked)} /> Notificar pelo Telegram</label>

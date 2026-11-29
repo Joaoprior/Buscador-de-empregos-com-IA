@@ -80,8 +80,8 @@ export default function Jobs() {
         </div>
       </form>
 
-      {report && report.providers.some((p) => p.status !== 'ok') && (
-        <div className="infobox">{report.providers.filter((p) => p.status !== 'ok').map((p) => `${p.name}: ${p.status === 'skipped' ? 'ignorada (' + p.error + ')' : 'erro (' + p.error + ')'}`).join(' · ')}</div>
+      {report && report.providers.some((p) => p.status !== 'ok' || p.warnings?.length) && (
+        <div className="infobox">{report.providers.filter((p) => p.status !== 'ok' || p.warnings?.length).map((p) => p.status === 'ok' ? `${p.name}: parcial (${p.warnings!.join('; ')})` : `${p.name}: ${p.status === 'skipped' ? 'ignorada (' + p.error + ')' : 'erro (' + p.error + ')'}`).join(' · ')}</div>
       )}
 
       {error && <ErrorBox message={error} onRetry={reload} />}
