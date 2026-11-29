@@ -9,11 +9,11 @@ test('configurações de fontes: padrão, validação de identificadores e fonte
   const { settingsSchema } = await import('../modules/automation/automation.service');
   const { PROVIDER_NAMES } = await import('./index');
 
-  assert.deepEqual([...PROVIDER_NAMES], ['adzuna', 'remotive', 'greenhouse', 'lever']);
-  assert.ok(!PROVIDER_NAMES.includes('arbeitnow'));
+  assert.deepEqual([...PROVIDER_NAMES], ['adzuna', 'greenhouse', 'lever']);
+  assert.ok(!PROVIDER_NAMES.includes('arbeitnow') && !PROVIDER_NAMES.includes('remotive'));
 
   const def = settingsSchema.parse({});
-  assert.deepEqual(def.sources, ['adzuna', 'remotive']);
+  assert.deepEqual(def.sources, ['adzuna']);
   assert.deepEqual([def.greenhouseTokens, def.leverSites, def.levels, def.brazilOnly], [[], [], [], false]);
 
   const ok = settingsSchema.parse({
@@ -26,6 +26,7 @@ test('configurações de fontes: padrão, validação de identificadores e fonte
   assert.deepEqual(ok.sources, ['greenhouse', 'lever']);
 
   assert.throws(() => settingsSchema.parse({ sources: ['arbeitnow'] }));
+  assert.throws(() => settingsSchema.parse({ sources: ['remotive'] }));
   assert.throws(() => settingsSchema.parse({ sources: ['gupy'] }));
   assert.throws(() => settingsSchema.parse({ greenhouseTokens: ['com espaço'] }));
   assert.throws(() => settingsSchema.parse({ leverSites: ['../x'] }));

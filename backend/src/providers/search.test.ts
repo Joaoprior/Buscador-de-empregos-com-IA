@@ -15,7 +15,7 @@ const quiet = { log: () => {} };
 test('falha em uma fonte não interrompe as demais', async () => {
   const out = await runProviders([
     fake('adzuna', () => { throw new Error('HTTP 500'); }),
-    fake('remotive', () => [job('remotive', 'Dev')]),
+    fake('outra', () => [job('outra', 'Dev')]),
     fake('lever', () => ({ jobs: [job('lever', 'Dev 2')], warnings: ['x: HTTP 404'] }) as never),
   ], {}, quiet);
   assert.deepEqual(out.map((o) => o.status), ['error', 'ok', 'ok']);
@@ -48,7 +48,7 @@ test('filtro júnior remove sênior/pleno/gerência nos resultados de todas as f
 test('restrição ao Brasil exclui vagas de outros países', async () => {
   const jobs = [job('greenhouse', 'A', { location: 'São Paulo, Brazil' }), job('greenhouse', 'B', { location: 'Berlin, Germany' }),
     job('lever', 'C', { location: 'Remote', country: 'US', workMode: 'remote' }), job('lever', 'D', { location: 'Remote', country: 'BR', workMode: 'remote' }),
-    job('remotive', 'E', { location: 'USA Only', workMode: 'remote' }), job('remotive', 'F', { location: 'Worldwide', workMode: 'remote' }),
+    job('outra', 'E', { location: 'USA Only', workMode: 'remote' }), job('outra', 'F', { location: 'Worldwide', workMode: 'remote' }),
     job('adzuna', 'G', { location: 'Curitiba' })];
   const [o] = await runProviders([fake('mix', () => jobs)], { brazilOnly: true, adzunaCountry: 'br' }, quiet);
   assert.deepEqual(o.jobs.map((j) => j.title).sort(), ['A', 'D', 'F', 'G']);
@@ -65,7 +65,7 @@ test('duplicadas entre fontes são removidas, preferindo a página de carreira d
   const out = dedupeJobs([
     job('adzuna', 'Desenvolvedor Front-end', { company: 'Ação S.A.' }),
     job('lever', 'desenvolvedor front end', { company: 'acao s a' }),
-    job('remotive', 'Outra vaga'),
+    job('outra', 'Outra vaga'),
   ]);
   assert.equal(out.length, 2);
   assert.equal(out.find((j) => j.title.toLowerCase().includes('front'))!.source, 'lever');
@@ -73,7 +73,7 @@ test('duplicadas entre fontes são removidas, preferindo a página de carreira d
 
 test('cache evita nova chamada à fonte dentro do TTL e respeita mudança de parâmetros', async () => {
   let calls = 0;
-  const p = fake('remotive', () => { calls++; return [job('remotive', 'Dev')]; });
+  const p = fake('outra', () => { calls++; return [job('outra', 'Dev')]; });
   const cache = new Map();
   let t = 0;
   const deps = { cache, ttlMs: 1000, now: () => t, log: () => {} };

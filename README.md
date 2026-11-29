@@ -23,7 +23,6 @@ Abra http://localhost:5173. Health da API: http://localhost:3333/api/health
 |---|---|---|
 | Gemini | `GEMINI_API_KEY` (Google AI Studio) | rotas de IA respondem 503 com mensagem clara |
 | Adzuna | `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` | provider é ignorado (`skipped`) |
-| Remotive | nenhuma | funciona sem chave |
 | Greenhouse / Lever | nenhuma | sem chave; configure em Automações os identificadores das empresas consultadas |
 | Telegram | `TELEGRAM_BOT_TOKEN` + seu `chat_id` | notificações ficam só no app |
 
@@ -32,7 +31,7 @@ bcrypt (custo 12) · JWT em cookie httpOnly · rate limit global e por rota sens
 
 ## Estado atual (honesto)
 - ✅ Testado: lógica pura (extração de tecnologias, deduplicação, sanitização da IA) — 6 testes (`npm --prefix backend test`).
-- ⚠️ Escrito mas NÃO executado: servidor, queries MySQL, integrações HTTP (Gemini, Adzuna, Remotive, Greenhouse, Lever, Telegram). Os endpoints dessas APIs foram escritos de memória e precisam ser conferidos na documentação oficial e testados com chaves reais.
+- ⚠️ Escrito mas NÃO executado: servidor, queries MySQL, integrações HTTP (Gemini, Adzuna, Greenhouse, Lever, Telegram). Os endpoints dessas APIs foram escritos de memória e precisam ser conferidos na documentação oficial e testados com chaves reais.
 - ✅ Front-end ligado à API (login, Dashboard, vagas, detalhe com IA, perfil + PDF, Kanban, entrevistas, estudos, automações, notificações) — sintaxe verificada, mas NÃO compilado com tsc nem aberto no navegador.
 - ⏳ Pendente: workflows n8n (`automation/n8n`), recuperação de senha por e-mail, Docker do app, README com screenshots.
 
