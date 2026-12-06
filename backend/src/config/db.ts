@@ -1,4 +1,6 @@
+
 import mysql, { PoolConnection, ResultSetHeader } from 'mysql2/promise';
+import fs from 'fs';
 import { env } from './env';
 
 export const pool = mysql.createPool({
@@ -12,6 +14,14 @@ export const pool = mysql.createPool({
   charset: 'utf8mb4',
   timezone: 'Z',
   dateStrings: ['DATE'],
+  ...(env.DB_SSL_CA
+    ? {
+        ssl: {
+          ca: fs.readFileSync(env.DB_SSL_CA, 'utf8'),
+          rejectUnauthorized: true,
+        },
+      }
+    : {}),
 });
 
 export async function query<T = any>(sql: string, params: unknown[] = []): Promise<T[]> {
