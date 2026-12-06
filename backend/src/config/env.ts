@@ -1,3 +1,4 @@
+
 import dotenv from 'dotenv';
 import { z } from 'zod';
 
@@ -12,8 +13,9 @@ const schema = z.object({
   DB_USER: z.string().default('root'),
   DB_PASSWORD: z.string().default(''),
   DB_NAME: z.string().default('ai_job_hunter'),
-  JWT_SECRET: z.string().min(16, 'JWT_SECRET precisa ter ao menos 16 caracteres'),
-  SERVICE_TOKEN: z.string().min(16, 'SERVICE_TOKEN precisa ter ao menos 16 caracteres'),
+  DB_SSL_CA: z.string().optional(),
+  JWT_SECRET: z.string().min(16),
+  SERVICE_TOKEN: z.string().min(16),
   GEMINI_API_KEY: z.string().optional().transform((v) => v || undefined),
   GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
   ADZUNA_APP_ID: z.string().optional().transform((v) => v || undefined),
@@ -23,9 +25,10 @@ const schema = z.object({
 });
 
 const parsed = schema.safeParse(process.env);
+
 if (!parsed.success) {
-  console.error('❌ Variáveis de ambiente inválidas (confira seu .env):');
-  console.error(parsed.error.flatten().fieldErrors);
+  console.error('Variáveis de ambiente inválidas:', parsed.error.flatten().fieldErrors);
   process.exit(1);
 }
+
 export const env = parsed.data;
